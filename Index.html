@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Kalkulator Autokonsumpcji PV</title>
+  <style>
+    :root {
+      --primary: #1a73e8;
+      --success: #34a853;
+      --warning: #f9a825;
+      --danger: #ea4335;
+      --bg: #f5f7fa;
+      --card: white;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    }
+
+    body {
+      background: var(--bg);
+      color: #333;
+      line-height: 1.6;
+      padding: 20px;
+    }
+
+    .container {
+      max-width: 600px;
+      margin: 40px auto;
+      background: var(--card);
+      padding: 30px;
+      border-radius: 16px;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.1);
+    }
+
+    h1 {
+      text-align: center;
+      color: var(--primary);
+      margin-bottom: 24px;
+      font-size: 1.8rem;
+    }
+
+    .form-group {
+      margin-bottom: 18px;
+    }
+
+    label {
+      display: block;
+      margin-bottom: 6px;
+      font-weight: 600;
+      color: #444;
+    }
+
+    input {
+      width: 100%;
+      padding: 12px;
+      border: 2px solid #ddd;
+      border-radius: 8px;
+      font-size: 1rem;
+      transition: border 0.3s;
+    }
+
+    input:focus {
+      outline: none;
+      border-color: var(--primary);
+    }
+
+    button {
+      background: var(--primary);
+      color: white;
+      border: none;
+      padding: 14px 20px;
+      font-size: 1rem;
+      font-weight: 600;
+      border-radius: 8px;
+      cursor: pointer;
+      width: 100%;
+      margin-top: 10px;
+      transition: background 0.3s;
+    }
+
+    button:hover {
+      background: #0d5bd8;
+    }
+
+    .result {
+      margin-top: 24px;
+      padding: 16px;
+      border-radius: 10px;
+      font-size: 1.1rem;
+      text-align: center;
+      min-height: 80px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-direction: column;
+    }
+
+    .low { background: #ffebee; color: var(--danger); border: 1px solid #ffcdd2; }
+    .medium { background: #fff8e1; color: #f57f17; border: 1px solid #ffecb3; }
+    .high { background: #e8f5e9; color: var(--success); border: 1px solid #c8e6c9; }
+
+    .footer {
+      text-align: center;
+      margin-top: 30px;
+      color: #777;
+      font-size: 0.9rem;
+    }
+
+    @media (max-width: 480px) {
+      .container { padding: 20px; }
+      h1 { font-size: 1.5rem; }
+    }
+  </style>
+</head>
+<body>
+
+  <div class="container">
+    <h1>Kalkulator Autokonsumpcji PV</h1>
+    <p style="text-align:center; color:#555; margin-bottom:20px;">
+      Wprowadź dane z falownika i licznika, aby sprawdzić, ile energii zużywasz na bieżąco.
+    </p>
+
+    <div class="form-group">
+      <label for="produkcja">Produkcja prądu (kWh)</label>
+      <input type="number" id="produkcja" step="0.01" placeholder="np. 15.5" />
+    </div>
+
+    <div class="form-group">
+      <label for="eksport">Nadwyżka wysłana do sieci (kWh)</label>
+      <input type="number" id="eksport" step="0.01" placeholder="np. 8.2" />
+    </div>
+
+    <div class="form-group">
+      <label for="zuzycie">Zużycie prądu w domu (kWh) <small style="color:#777;">(opcjonalne, do wglądu)</small></label>
+      <input type="number" id="zuzycie" step="0.01" placeholder="np. 12.3" />
+    </div>
+
+    <button onclick="obliczAutokonsumpcje()">Oblicz autokonsumpcję</button>
+
+    <div id="wynik" class="result" style="display:none;"></div>
+  </div>
+
+  <div class="footer">
+    Kalkulator autokonsumpcji &copy; 2025 | Wersja open-source
+  </div>
+
+  <script>
+    function obliczAutokonsumpcje() {
+      const produkcja = parseFloat(document.getElementById('produkcja').value);
+      const eksport = parseFloat(document.getElementById('eksport').value);
+      const zuzycie = parseFloat(document.getElementById('zuzycie').value) || 0;
+
+      const wynikDiv = document.getElementById('wynik');
+      wynikDiv.style.display = 'flex';
+
+      // Walidacja
+      if (isNaN(produkcja) || produkcja <= 0) {
+        wynikDiv.innerHTML = `<strong style="color:red;">Błąd: Produkcja musi być większa niż 0.</strong>`;
+        wynikDiv.className = 'result low';
+        return;
+      }
+
+      if (isNaN(eksport) || eksport < 0) {
+        wynikDiv.innerHTML = `<strong style="color:red;">Błąd: Eksport nie może być ujemny.</strong>`;
+        wynikDiv.className = 'result low';
+        return;
+      }
+
+      if (eksport > produkcja) {
+        wynikDiv.innerHTML = `<strong style="color:red;">Błąd: Eksport nie może być większy niż produkcja!</strong>`;
+        wynikDiv.className = 'result low';
+        return;
+      }
+
+      // Obliczenie autokonsumpcji
+      const autokonsumpcja = ((produkcja - eksport) / produkcja) * 100;
+      const zuzyteZPV = produkcja - eksport;
+
+      let poziom, sugestia, klasa;
+
+      if (autokonsumpcja < 30) {
+        poziom = "Niska autokonsumpcja";
+        sugestia = "Zalecane rozwiązanie: zmiana nawyków w codziennym korzystaniu ze sprzętów gospodarstwa domowego - edukacja użytkowo-techniczna oraz <strong>magazynowanie energii</strong>.";
+        klasa = "low";
+      } else if (autokonsumpcja < 60) {
+        poziom = "Średnia autokonsumpcja";
+        sugestia = "Zalecane: optymalizacja zużycia w godzinach szczytowej produkcji (np. pranie, zmywanie, ładowanie aut). Rozważ magazyn energii.";
+        klasa = "medium";
+      } else {
+        poziom = "Wysoka autokonsumpcja";
+        sugestia = "Świetny wynik! Maksymalizujesz korzyści z PV. Monitoruj dalej i rozważ rozbudowę systemu.";
+        klasa = "high";
+      }
+
+      wynikDiv.className = `result ${klasa}`;
+      wynikDiv.innerHTML = `
+        <div><strong>${autokonsumpcja.toFixed(1)}%</strong> – ${poziom}</div>
+        <div style="margin-top:8px; font-size:0.95rem;"><em>${sugestia}</em></div>
+        <div style="margin-top:12px; font-size:0.85rem; color:#555;">
+          Zużyto z PV: <strong>${zuzyteZPV.toFixed(2)} kWh</strong> | Eksport: <strong>${eksport.toFixed(2)} kWh</strong>
+        </div>
+      `;
+    }
+
+    // Obsługa Enter
+    document.addEventListener('keypress', function(e) {
+      if (e.key === 'Enter') obliczAutokonsumpcje();
+    });
+  </script>
+
+</body>
+</html>
